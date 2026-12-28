@@ -1,0 +1,10 @@
+{
+  "moves": [],
+  "keep_free_gib": 5,
+  "skip_during_parity_check": true,
+  "notify_moved": false,
+  "schedule": {
+    "enabled": false,
+    "cron": "40 3 * * *"
+  }
+}

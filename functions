@@ -1,0 +1,13 @@
+#!/bin/bash
+# Functions MOS calls for the mover plugin.
+# MOS starts plugins at boot with a short PATH; the programs are named in full.
+
+# The root file system is in memory: put the schedule into cron again at each boot.
+mos_start() {
+	/usr/bin/plugins/mos-mover schedule
+}
+
+# A run that is going on is asked to stop, and the cron job is removed.
+uninstall() {
+	/usr/bin/plugins/mos-mover remove
+}
