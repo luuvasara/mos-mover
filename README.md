@@ -4,7 +4,7 @@ A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System
 
 ## Install
 
-Open Settings, System Configuration, MOS Hub Settings and add [mos-templates](https://github.com/luuvasara/mos-templates), the list of our plugins and app templates: `https://github.com/luuvasara/mos-templates`. Nothing moves until you add a move.
+Open Settings, System Configuration, MOS Hub Settings and add [mos-templates](https://github.com/luuvasara/mos-templates), the list of our plugins and app templates: `https://github.com/luuvasara/mos-templates`. Then install "Mover" from the hub. Nothing moves until you add a move.
 
 To build the package yourself: `./build.sh` (needs git and Docker) writes `dist/mover-*.deb`. `./test.sh` runs the tests.
 
