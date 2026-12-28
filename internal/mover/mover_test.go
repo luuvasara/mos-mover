@@ -982,3 +982,17 @@ func TestBadCopyIsNotTrusted(t *testing.T) {
 	l.gone(disk2 + "f")
 	l.noLeftovers()
 }
+
+// Another mover's unfinished work stays where that mover looks for it.
+func TestOtherMoversWorkStays(t *testing.T) {
+	l := newLab(t)
+	l.write(fast+"a/.array-mv~12-0-1", "half")
+	l.write(fast+"a/.array-mover/journal", "{}")
+	l.write(fast+"a/.array-movers", "an ordinary file")
+	l.write(fast+"a/film", "whole")
+	l.move(nil)
+	l.has(fast+"a/.array-mv~12-0-1", "half")
+	l.has(fast+"a/.array-mover/journal", "{}")
+	l.gone(fast + "a/.array-movers")
+	l.gone(fast + "a/film")
+}

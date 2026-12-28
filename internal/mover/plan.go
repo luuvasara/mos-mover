@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -143,6 +144,11 @@ type found struct {
 	info fs.FileInfo
 }
 
+// otherMover matches the work folder and the half-copied files of another mover built like
+// this one, ex. .array-mover and .array-mv~12-0-1. That mover finishes or removes them itself;
+// moved to another pool they would be out of its sight and stay there as broken copies.
+var otherMover = regexp.MustCompile(`^\.[a-z]+-(mover$|mv~)`)
+
 // walk lists what a folder holds, one entry per file even if it has several
 // names. A file that vanishes while we look is not an error.
 func (p *planner) walk(from *Store, top string) ([]*found, error) {
@@ -155,7 +161,7 @@ func (p *planner) walk(from *Store, top string) ([]*found, error) {
 		} else if err != nil {
 			return err
 		}
-		if d.Name() == StateDir || strings.HasPrefix(d.Name(), tmpPrefix) {
+		if d.Name() == StateDir || strings.HasPrefix(d.Name(), tmpPrefix) || otherMover.MatchString(d.Name()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
