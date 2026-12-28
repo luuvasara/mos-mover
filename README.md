@@ -18,6 +18,8 @@ Each move can keep newer files, start only above a fill level, stop at a lower o
 
 A program that should find a file before and after the move needs one path for both places, ex. a MOS virtual pool over `/mnt/fast/media` and `/mnt/slow/media`. The move itself still names the two real pools.
 
+To run a script of your own before a move, ex. one that stops the program writing to the folder, leave "Run on a schedule" off and add a job on MOS's cron page that runs your script and then `/usr/bin/plugins/mos-mover run --notify`; [mos-userscripts](https://github.com/luuvasara/mos-userscripts) brings scripts over from Unraid's User Scripts.
+
 From a terminal: `mos-mover plan`, `run`, `start`, `stop`, `status`, `pools`.
 `mos-mover run` exits 1 when a file failed to move; conflicts, open files and a full target exit 0.
 
@@ -29,6 +31,7 @@ From a terminal: `mos-mover plan`, `run`, `start`, `stop`, `status`, `pools`.
 - After a power cut or a killed run, the next run first finishes or undoes what was started. A half-made copy never has the file's name.
 - Kept: owner, group, mode, access and modification time, extended attributes including ACLs, hard links inside the folder, sparse files, symbolic links, empty folders.
 - Skipped, with the reason shown: files that gained a name or grew since the run looked at them, files with a hard link outside the folder, sockets and device files, other file systems mounted inside the folder.
+- Work files of another mover of the same kind (names like `.array-mover` and `.array-mv~...`) are left where they are: that mover looks for them there.
 - Folders that a move empties are removed; the folder of the move stays.
 - A folder that was replaced by a link is not gone through: the files in it stay and are listed as failed.
 - The record of an unfinished run is acted on only if it is owned by root, writable by nobody else and names files on your pools. Otherwise the run stops, says which file and why, and leaves it.
