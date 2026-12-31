@@ -66,6 +66,6 @@ Removing the plugin in MOS removes its settings and its cron job, and asks a run
 
 `./test-pool.sh` runs the program in a container against mergerfs 2.42.0 (MOS's package) with three disks in memory: the disk chosen compared with mergerfs's own choice, hard links, killed runs and the command after a run.
 
-On MOS 0.6.4 (amd64) in a virtual machine, from a single-disk pool to a mergerfs pool of one disk (version 0.1.0): install of the package, plan and run through the calls the page makes, a scheduled run, a killed run, Stop, an unmounted target pool, a restart and uninstall. Not yet tried: arm64, ZFS and NonRAID pools, mergerfs pools of several disks on a running MOS (only in the container above), the command after a run on a running MOS, the buttons of the page in a browser.
+On MOS 0.6.4 (amd64) in a virtual machine, version 2026.1231.3 from a btrfs disk to a mergerfs pool of two xfs disks with SnapRAID parity: install and update through MOS, runs started through the calls the page makes, the disk chosen, hard links, a file kept open, the pool's minimum free space, a SnapRAID sync after a run, a command that fails, a scheduled run, a restart and removal. A killed run, Stop and an unmounted target pool were tried there with version 0.1.0 and a pool of one disk. Not yet tried: arm64, ZFS and NonRAID pools, the buttons of the page in a browser on a running MOS.
 
 GPL-2.0, see `LICENSE`.
