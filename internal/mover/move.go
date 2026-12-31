@@ -158,6 +158,7 @@ type job struct {
 	rels     []string
 	size     int64 // bytes the file takes on disk
 	floor    uint64
+	minFree  uint64 // the target pool's minimum free space
 }
 
 // mover carries what all moves of a run share.
@@ -312,7 +313,7 @@ func (m *mover) copy(ctx context.Context, p *pending, slot int, targets syncer) 
 	}
 	if _, free, _, err := m.host.Usage(p.to); err != nil {
 		return err
-	} else if free < uint64(p.size)+p.floor {
+	} else if free < uint64(p.size)+p.floor || free < p.minFree {
 		return errNoSpace
 	}
 	p.started = true
@@ -775,47 +776,49 @@ func rollback(j journal, at *pins, ctime *syscall.Timespec) error {
 }
 
 // recoverOne finishes or undoes the move a journal describes. It returns the
-// sources it had to keep because they differ from the copy.
-func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, err error) {
+// sources it had to keep because they differ from the copy, and put is true
+// when the move was finished and not undone.
+func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, put bool, err error) {
 	for _, d := range j.Dirs {
 		_ = at.remove(d)
 	}
 	tmp, err := at.lstat(j.Tmp)
 	if errors.Is(err, fs.ErrNotExist) {
-		// Not started, or finished: the temporary name goes last.
-		return nil, nil
+		// Not started, or finished: the temporary name goes last. A run cut
+		// right after that left the record of a finished move.
+		return nil, allMoved(j, at), nil
 	} else if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	for _, d := range j.Dst {
 		if fi, err := at.lstat(d); errors.Is(err, fs.ErrNotExist) || err == nil && idOf(fi) != idOf(tmp) {
-			return nil, rollback(j, at, nil) // no source was removed yet
+			return nil, false, rollback(j, at, nil) // no source was removed yet
 		} else if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	// After a crash without a power cut the copy may still be in memory only.
 	d, err := at.dir(filepath.Dir(j.Tmp))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	dir, err := os.Open(fdName(d))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer dir.Close()
 	if err := syncfs(dir); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	copyName, err := at.name(j.Tmp)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// A source whose folder is gone is gone; one behind a link stops it all.
 	names := make([]string, len(j.Src))
 	for i, s := range j.Src {
 		if names[i], err = at.name(s); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	// Since the crash a program may have opened a source again. While all
@@ -827,7 +830,7 @@ func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, err e
 	// Some names are gone already and another is in use: it cannot be
 	// finished, so they come back and all stay together.
 	if used && restore(names, copyName) {
-		return nil, rollback(j, at, nil)
+		return nil, false, rollback(j, at, nil)
 	}
 	undo := used
 	for _, s := range names {
@@ -839,7 +842,7 @@ func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, err e
 		undo = undo && err == nil && same
 	}
 	if undo {
-		return nil, rollback(j, at, nil)
+		return nil, false, rollback(j, at, nil)
 	}
 	var held holding
 	defer held.close()
@@ -853,7 +856,7 @@ func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, err e
 		} else if errors.Is(err, errOpen) {
 			same = false
 		} else if err != nil {
-			return kept, err
+			return kept, false, err
 		}
 		if same {
 			recoveryCompared(s)
@@ -867,16 +870,32 @@ func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, err e
 			// The lease would keep the comparison out.
 			held.close()
 			if same && restore(names, copyName) {
-				return kept, rollback(j, at, nil)
+				return kept, false, rollback(j, at, nil)
 			}
 			kept = append(kept, j.Src[i])
 			continue
 		}
 		if err := errors.Join(os.Remove(s), syncDir(filepath.Dir(s))); err != nil {
-			return kept, err
+			return kept, false, err
 		}
 	}
-	return kept, at.remove(j.Tmp)
+	return kept, true, at.remove(j.Tmp)
+}
+
+// allMoved says that every source of a move is gone and every final name is
+// there.
+func allMoved(j journal, at *pins) bool {
+	for _, s := range j.Src {
+		if _, err := at.lstat(s); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	for _, d := range j.Dst {
+		if _, err := at.lstat(d); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // moreNames says whether a file has names besides the ones of its move.

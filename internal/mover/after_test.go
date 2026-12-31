@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +71,53 @@ func TestCommandAfterARun(t *testing.T) {
 			if c.ran && (s.After.Code != 0 || s.After.Error != "" || s.After.Output != "said\n") {
 				t.Errorf("%+v", s.After)
 			}
+		})
+	}
+}
+
+// An interrupted run never got to its command. A later run whose recovery
+// finishes the move runs it, though it moves nothing itself.
+func TestCommandAfterARecoveredMove(t *testing.T) {
+	for _, c := range []struct {
+		name, at string
+		noTmp    bool // cut after the temporary name went, before the record did
+		ran      bool
+	}{
+		{"finished", "removed0", false, true},
+		{"finished, record left", "removed", true, true},
+		{"undone", "copied", false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l := newLab(t)
+			l.write(fast+"f", "x")
+			l.move(func(step string) error {
+				if step == c.at {
+					return errKilled
+				}
+				return nil
+			})
+			if c.noTmp {
+				tmps, err := filepath.Glob(l.p(disk1 + tmpPrefix + "*"))
+				l.must(err)
+				more, err := filepath.Glob(l.p(disk2 + tmpPrefix + "*"))
+				l.must(err)
+				if tmps = append(tmps, more...); len(tmps) != 1 {
+					t.Fatalf("temporary names: %v", tmps)
+				}
+				l.must(os.Remove(tmps[0]))
+			}
+			l.o.Settings.Moves[0].Exclude = []string{"media/f"} // nothing left to plan
+			command, file := marker(l, "exit 0")
+			l.o.Settings.After = AfterRun{Enabled: true, Command: command, Minutes: 1}
+			s := l.move(nil)
+			if s.Moved != 0 || len(s.Failed) != 0 {
+				t.Fatalf("%+v", s)
+			}
+			_, err := os.Stat(file)
+			if ran := err == nil; ran != c.ran || (s.After != nil) != c.ran {
+				t.Errorf("ran %v, want %v: %+v", ran, c.ran, s)
+			}
+			l.noLeftovers()
 		})
 	}
 }

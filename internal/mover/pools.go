@@ -100,6 +100,8 @@ func sizeOf(v any) (uint64, error) {
 		s = strings.ToUpper(strings.TrimSpace(x))
 	case float64:
 		s = strconv.FormatFloat(x, 'f', -1, 64)
+	default:
+		return 0, fmt.Errorf("its minfreespace %v cannot be read", v)
 	}
 	if s == "" {
 		return 0, nil

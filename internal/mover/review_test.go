@@ -236,7 +236,7 @@ func TestRefusedLeaseIsNotReused(t *testing.T) {
 	l.must(err)
 	defer w.Close()
 	// An empty /proc: the writer came after the list of open files was read.
-	_, err = Recover([]string{l.p("mnt/fast"), l.p("mergerfs/slow/disk1"), l.p("mergerfs/slow/disk2")}, t.TempDir(), "/sys")
+	_, _, err = Recover([]string{l.p("mnt/fast"), l.p("mergerfs/slow/disk1"), l.p("mergerfs/slow/disk2")}, t.TempDir(), "/sys")
 	l.must(err)
 	l.has(fast+"d/b", "mine")
 	l.has(fast+"d/c", "mine")

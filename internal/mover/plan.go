@@ -31,8 +31,9 @@ type Item struct {
 	Dir  bool     `json:"dir,omitempty"`
 	Size int64    `json:"size"`
 
-	floor uint64
-	top   string // the folder of the move; it stays
+	floor   uint64
+	minFree uint64 // the target pool's minimum free space
+	top     string // the folder of the move; it stays
 }
 
 // Note is a file that stays where it is, and why.
@@ -65,6 +66,7 @@ type Options struct {
 	Locked    func() // a run calls it once it holds the lock; may be nil
 	// NoCommand is why the command after a run must not be started.
 	NoCommand error
+	recovered bool // the run finished a move an interrupted one began
 }
 
 func (o *Options) defaults() {
@@ -352,6 +354,7 @@ next:
 				continue
 			}
 		}
+		it.minFree = dst.MinFree
 		it.To = p.choose(dst, to, filepath.Dir(f.rels[0]), uint64(it.Size), floor)
 		if it.To == nil {
 			note(&p.plan.NoSpace, noRoom(dst, p.o.Settings.KeepFree))

@@ -30,6 +30,8 @@ func TestCreatePolicyPicksTheDisk(t *testing.T) {
 		{"mspmfs", "new/f", "disk2"}, {"epmfs", "new/f", "disk2"},
 		// no regard to folders
 		{"mfs", "a/f", "disk3"}, {"pfrd", "a/f", "disk3"}, {"lfs", "a/f", "disk1"}, {"ff", "a/f", "disk1"}, {"lus", "a/f", "disk3"},
+		// all is first-found for a create
+		{"all", "a/f", "disk1"}, {"all", "f", "disk1"}, {"epall", "f", "disk1"},
 	} {
 		t.Run(c.policy+" "+c.file, func(t *testing.T) {
 			l := policyLab(t, c.policy, "")
@@ -77,8 +79,32 @@ func TestCreatePolicyWithoutRoom(t *testing.T) {
 	l.has(fast+"a/f", "x")
 }
 
-func TestMinFreeThatCannotBeReadStops(t *testing.T) {
-	l := policyLab(t, "mfs", "plenty")
+// The disk fills up between the plan and the copy.
+func TestMinFreeIsAskedAgainBeforeTheCopy(t *testing.T) {
+	l := policyLab(t, "mfs", "2G")
 	l.write(fast+"f", "x")
-	l.refused("minfreespace")
+	s := l.move(func(step string) error {
+		if step == "journal" {
+			l.host.free[l.p("mergerfs/slow/disk3")] = 1 << 30
+		}
+		return nil
+	})
+	if s.Moved != 0 || len(s.NoSpace) != 1 {
+		t.Fatalf("%+v", s)
+	}
+	l.has(fast+"f", "x")
+	l.gone("mergerfs/slow/disk3/media/f")
+	l.noLeftovers()
+}
+
+func TestMinFreeThatCannotBeReadStops(t *testing.T) {
+	for _, value := range []string{`"plenty"`, `true`, `{"size":"20G"}`, `["20G"]`} {
+		t.Run(value, func(t *testing.T) {
+			l := policyLab(t, "mfs", "")
+			l.write("pools.json", `[{"name":"fast","type":"xfs"},{"name":"slow","type":"mergerfs",
+			 "data_devices":[{"slot":1},{"slot":2},{"slot":3}],"config":{"minfreespace":`+value+`}}]`)
+			l.write(fast+"f", "x")
+			l.refused("minfreespace")
+		})
+	}
 }

@@ -106,17 +106,19 @@ func (r Runtime) Status() (Status, error) {
 
 // Recover finishes or undoes the moves an interrupted run left behind. A record
 // it cannot trust is neither acted on nor removed.
-func Recover(roots []string, proc, sys string) (done []string, err error) {
+// put says that a move was finished: files are on the target that the
+// interrupted run never counted.
+func Recover(roots []string, proc, sys string) (done []string, put bool, err error) {
 	open := openFiles(proc, sys)
 	var errs []error
 	for _, root := range roots {
 		at := pinned(roots...)
-		d, err := recoverDisk(at, root, open)
+		d, p, err := recoverDisk(at, root, open)
 		at.close()
-		done = append(done, d...)
+		done, put = append(done, d...), put || p
 		errs = append(errs, at.tell(err))
 	}
-	return done, errors.Join(errs...)
+	return done, put, errors.Join(errs...)
 }
 
 // trusted gives the records of one journal, if the mover itself can have
@@ -181,30 +183,30 @@ func trusted(at *pins, file string, roots []string) ([]journal, error) {
 	return records, nil
 }
 
-func recoverDisk(at *pins, root string, open map[fileID]bool) (done []string, err error) {
+func recoverDisk(at *pins, root string, open map[fileID]bool) (done []string, put bool, err error) {
 	dir := filepath.Join(root, StateDir)
 	fi, err := at.lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, false, nil
 	} else if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !fi.IsDir() {
-		return nil, fmt.Errorf("%s is a link or a file, not the mover's folder; look at it, then remove it and run again", dir)
+		return nil, false, fmt.Errorf("%s is a link or a file, not the mover's folder; look at it, then remove it and run again", dir)
 	}
 	d, err := at.dir(dir)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if fi, err = d.Stat(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := ours(fi, dir); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	entries, err := os.ReadDir(fdName(d))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var errs []error
 	for _, e := range entries {
@@ -220,12 +222,13 @@ func recoverDisk(at *pins, root string, open map[fileID]bool) (done []string, er
 		failed := false
 		for _, j := range records {
 			_, statErr := at.lstat(j.Tmp)
-			kept, err := recoverOne(j, open, at)
+			kept, finished, err := recoverOne(j, open, at)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", file, err))
 				failed = true
 				continue
 			}
+			put = put || finished
 			for _, k := range kept {
 				done = append(done, k+" was kept: it differs from its copy, or a program has it open")
 			}
@@ -241,7 +244,7 @@ func recoverDisk(at *pins, root string, open map[fileID]bool) (done []string, er
 		}
 	}
 	_ = at.remove(dir) // only if empty
-	return done, errors.Join(errs...)
+	return done, put, errors.Join(errs...)
 }
 
 // maxWorkers limits how many pools are written at once.
@@ -392,7 +395,7 @@ func (r *run) batch(ctx context.Context, slot int, batch []Item, journals map[st
 	}
 	jobs := make([]job, len(batch))
 	for i, it := range batch {
-		jobs[i] = job{from: it.From.Path, to: it.To.Path, rels: it.Rels, size: it.Size, floor: it.floor}
+		jobs[i] = job{from: it.From.Path, to: it.To.Path, rels: it.Rels, size: it.Size, floor: it.floor, minFree: it.minFree}
 	}
 	return r.m.move(ctx, jobs, jf, slot)
 }
@@ -474,7 +477,7 @@ func move(ctx context.Context, o Options, rt Runtime, step func(string) error) (
 	if err != nil {
 		return nil, err
 	}
-	done, err := Recover(roots, o.Proc, o.Sys)
+	done, put, err := Recover(roots, o.Proc, o.Sys)
 	if err != nil {
 		return nil, fmt.Errorf("an earlier run cannot be cleaned up, so nothing new moves: %w", err)
 	}
@@ -482,6 +485,7 @@ func move(ctx context.Context, o Options, rt Runtime, step func(string) error) (
 	if err != nil {
 		return nil, err
 	}
+	o.recovered = put
 	s := execute(ctx, &o, rt, "mover", plan, step)
 	if len(done) > 0 {
 		s.Recovered = done

@@ -17,8 +17,8 @@ import (
 //     folder above, and so on up.
 //   - all others: every disk.
 //
-// Among those: ff the first, lfs the least free, lus the least used, all others
-// the most free. pfrd and rand are chance in mergerfs; most free is taken, so
+// Among those: ff and all the first, lfs the least free, lus the least used,
+// others the most free. pfrd and rand are chance in mergerfs; most free is taken, so
 // that a plan says what a run does.
 
 // choose picks the target for an item of need bytes whose parent folder is
@@ -51,7 +51,7 @@ func (p *planner) choose(pool Pool, targets []*Store, dir string, need, keep uin
 	}
 	better := func(a, b *Store) bool {
 		switch rank {
-		case "ff":
+		case "ff", "all":
 			return false
 		case "lfs":
 			return a.free < b.free

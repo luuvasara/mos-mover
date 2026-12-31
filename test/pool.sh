@@ -50,7 +50,7 @@ where() {
 
 echo "== the disk chosen, against what mergerfs itself chooses"
 mergerfs --version | head -n 1
-for policy in mspmfs epmfs mfs ff lfs lus; do
+for policy in mspmfs epmfs mfs ff lfs lus all epall; do
 	for file in a/f f new/f; do
 		up $policy
 		mkdir -p "$(dirname $P/media/$file)" && echo x >$P/media/$file
@@ -216,7 +216,9 @@ while [ $SECONDS -lt $end ]; do
 	kill -0 $run_pid 2>/tmp/kill.log || break
 done
 kill -9 $run_pid 2>/tmp/kill.log
+hit=$?
 wait $run_pid
+is "the run between batches was still going and died of the kill" "$hit $?" "0 137"
 left=$(find $F -type f -name '[0-9]*' ! -name '.*' | wc -l)
 echo "  kill after the first batch: $left of 1200 files still on the fast side"
 is "killed between batches" "$([ "$left" -gt 0 ] && [ "$left" -lt 1200 ] && echo yes || echo "$left left")" yes

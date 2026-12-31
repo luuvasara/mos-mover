@@ -22,16 +22,18 @@ type CommandResult struct {
 }
 
 // due says whether the command runs after a run with this result. A stopped
-// run never starts it: somebody, or a shutdown, asked for an end.
-func (a AfterRun) due(s *Summary) bool {
-	return a.Enabled && !s.Stopped && (a.Empty || s.Moved > 0) && (a.Problems || len(s.Failed) == 0)
+// run never starts it: somebody, or a shutdown, asked for an end. recovered
+// says that this run finished a move an interrupted one began, which counts as
+// moved.
+func (a AfterRun) due(s *Summary, recovered bool) bool {
+	return a.Enabled && !s.Stopped && (a.Empty || s.Moved > 0 || recovered) && (a.Problems || len(s.Failed) == 0)
 }
 
 // after runs the command, still under the run's lock: no other run starts while
 // it runs. What it leaves running, ex. MOS's SnapRAID sync, is not waited for.
 func (r *run) after(ctx context.Context) {
 	a, s := r.o.Settings.After, &r.status.Summary
-	if !a.due(s) {
+	if !a.due(s, r.o.recovered) {
 		return
 	}
 	if r.o.NoCommand != nil {
