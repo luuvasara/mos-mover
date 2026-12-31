@@ -1,3 +1,5 @@
+<img src="images/mover.png" alt="Mover icon" width="96" align="right">
+
 # mos-mover
 
 A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for servers and homelabs. It is a mover for a NAS (network-attached storage): it moves folders from one storage pool to another, ex. from a fast SSD cache pool to a slower pool of hard disks, by schedule or by hand.
