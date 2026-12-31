@@ -89,7 +89,7 @@ type Settings struct {
 
 // DefaultSettings move nothing: there is no move until the user adds one.
 func DefaultSettings() Settings {
-	return Settings{KeepFree: 5, SkipParity: true, Schedule: Schedule{Cron: "40 3 * * *"}, After: AfterRun{Minutes: defaultMinutes}}
+	return Settings{Moves: []Move{}, KeepFree: 5, SkipParity: true, Schedule: Schedule{Cron: "40 3 * * *"}, After: AfterRun{Minutes: defaultMinutes}}
 }
 
 // ReadSettings reads and checks the settings; a missing file means the defaults.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.
+- The package takes its homepage, author and support link from the hub entry.
+
 ## 2026.1231.3
 
 - On a pool of several disks each file now goes to the disk that the pool's create policy would choose, ex. with `mspmfs` (MOS's default) to a disk that already has its folder, and no longer simply to the disk with most free space. The pool's minimum free space counts too.

@@ -84,7 +84,7 @@ func stays(t *testing.T, root string) {
 
 func TestOffUntilConfigured(t *testing.T) {
 	root := setup(t)
-	for _, settings := range []string{"", read(t, "settings.json")} {
+	for _, settings := range []string{"", `{"moves":[]}`} {
 		if settings != "" {
 			write(t, settingsFile(), settings)
 		}
