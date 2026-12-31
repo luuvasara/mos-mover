@@ -143,7 +143,7 @@
 
         <h3 class="text-subtitle-1 mt-6">After a run</h3>
         <div class="row">
-          <div class="name"><label for="f-after">Run a command after a run</label> <Help :text="'For what has to follow a move, ex. a SnapRAID sync, so that parity covers the files in their new place. The command runs as root, which is why only MOS administrators can save it. No other mover run starts while it runs.'" /></div>
+          <div class="name"><label for="f-after">Run a command after a run</label> <Help :text="'For what has to follow a move, ex. a SnapRAID sync, so that parity covers the files in their new place. The command runs as root, which is why only MOS administrators can save it. No other mover run starts while it runs; work it leaves going in the background, as mos-snapraid does with its sync, is not waited for.'" /></div>
           <div class="control m">
             <v-switch id="f-after" v-model="settings.after_run.enabled" color="primary" hide-details density="compact" aria-describedby="f-after-note" />
             <p id="f-after-note" class="note">Default off. It runs after a run that moved files and had no failed one</p>

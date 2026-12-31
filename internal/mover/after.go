@@ -27,8 +27,8 @@ func (a AfterRun) due(s *Summary) bool {
 	return a.Enabled && !s.Stopped && (a.Empty || s.Moved > 0) && (a.Problems || len(s.Failed) == 0)
 }
 
-// after runs the command, still under the run's lock: no other run moves files
-// while ex. a SnapRAID sync reads them.
+// after runs the command, still under the run's lock: no other run starts while
+// it runs. What it leaves running, ex. MOS's SnapRAID sync, is not waited for.
 func (r *run) after(ctx context.Context) {
 	a, s := r.o.Settings.After, &r.status.Summary
 	if !a.due(s) {
