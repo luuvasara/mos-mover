@@ -5,7 +5,7 @@
 - On a pool of several disks each file now goes to the disk that the pool's create policy would choose, ex. with `mspmfs` (MOS's default) to a disk that already has its folder, and no longer simply to the disk with most free space. The pool's minimum free space counts too.
 - A command can be run after a run, ex. a SnapRAID sync. Off by default, with a time limit, started without a shell; its end code and last lines are on the page.
 - A file with several names (hard links) is no longer left split over two disks when a program opens or replaces one of them while the names are being removed, or has it open at the run after a power cut: the removed names come back and all stay.
-- Where such a file stays, the report names all its names.
+- Where a file with several names stays, the report lists the names it has in the folder (five at most, then how many more).
 - The settings are laid out one a line, name left and field right.
 
 ## 2026.1231.2
