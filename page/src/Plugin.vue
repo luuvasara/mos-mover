@@ -233,3 +233,8 @@ onUnmounted(() => {
   clearInterval(timer);
 });
 </script>
+
+<style scoped>
+/* Text in a tinted box: the tint, border and icon carry the colour, the words are read like any other. */
+:deep(.v-alert--variant-tonal .v-alert__content) { color: rgb(var(--v-theme-on-surface)); }
+</style>

@@ -1,5 +1,9 @@
 # Changelog
 
+## next
+
+- Words in tinted boxes are written in the text colour, so that they can be read in the light theme too (orange on light orange was 2.1:1). The tint and the icon keep the colour.
+
 ## 0.1.1
 
 - Unfinished work of another mover of the same kind, ex. a folder `.array-mover` and files starting with `.array-mv~`, is now left where it is, so that that mover still finds it.
