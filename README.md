@@ -4,6 +4,20 @@
 
 A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for servers and homelabs. It is a mover for a NAS (network-attached storage): it moves folders from one storage pool to another, ex. from a fast SSD cache pool to a slower pool of hard disks, by schedule or by hand.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
+  <img src="images/screenshot-1.png" alt="Mover page with a plan: the files that would move and where to, one conflict and two files that stay, with the reason">
+</picture>
+
+*The plan shows what would move, and why something stays, before anything moves.*
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-2-dark.png">
+  <img src="images/screenshot-2.png" alt="Settings of one move: from pool, to pool, folder, age, start and stop fill levels and patterns never moved">
+</picture>
+
+*A move is one folder from one pool to another, with limits for age and fill level.*
+
 ## Install
 
 Open Settings, System Configuration, MOS Hub Settings and add [mos-templates](https://github.com/luuvasara/mos-templates), the list of our plugins and app templates: `https://github.com/luuvasara/mos-templates`. Then install "Mover" from the hub. Nothing moves until you add a move.
