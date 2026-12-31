@@ -67,7 +67,7 @@ func (a AfterRun) check() error {
 	case len(f) == 0:
 		return errors.New("the command after a run is switched on but empty; give one, ex. /usr/local/bin/mos-snapraid slow sync, or switch it off")
 	case strings.ContainsAny(a.Command, shellSigns):
-		return errors.New("the command after a run is started without a shell, so quotes, ;, |, >, $, * and the like would reach the program as they are; put such a line into a script and give the script's path, ex. /boot/optional/scripts/after-mover.sh")
+		return errors.New("the command after a run is started without a shell, so quotes, ;, |, >, $, * and the like would reach the program as they are; put such a line into a script and start it with bash, ex. /bin/bash /boot/optional/scripts/after-mover.sh")
 	case !filepath.IsAbs(f[0]):
 		return fmt.Errorf("the command after a run must start with the full path of a program, ex. /usr/local/bin/mos-snapraid, not %q: scheduled runs have a short search path", f[0])
 	case a.Minutes < 1 || a.Minutes > maxMinutes:

@@ -151,7 +151,7 @@
         </div>
         <template v-if="settings.after_run.enabled">
         <div class="row">
-          <div class="name"><label for="f-command">Command</label> <Help :text="'A program with its full path and its arguments. No shell reads it, so quotes, pipes and ; do not work: put such lines into a script and name the script here. Do not put passwords here; they would be shown with the result.'" /></div>
+          <div class="name"><label for="f-command">Command</label> <Help :text="'A program with its full path and its arguments. No shell reads it, so quotes, pipes and ; do not work: put such lines into a script and start it with bash, ex. /bin/bash /boot/optional/scripts/after-mover.sh (a file on the boot stick cannot be started by itself). Do not put passwords here; they would be shown with the result.'" /></div>
           <div class="control l">
             <v-text-field id="f-command" v-model.trim="settings.after_run.command" variant="outlined" density="compact" hide-details aria-describedby="f-command-note" />
             <p id="f-command-note" class="note">ex. /usr/local/bin/mos-snapraid slow sync for the pool slow. It only starts the sync and returns at once: MOS notifies how the sync ended</p>
