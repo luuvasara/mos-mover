@@ -40,6 +40,42 @@ type Schedule struct {
 	Cron    string `json:"cron"`
 }
 
+// AfterRun is the administrator's command for the end of a run.
+type AfterRun struct {
+	Enabled bool `json:"enabled"`
+	// Command is a program with its full path and its arguments, split at
+	// blanks. No shell reads it.
+	Command string `json:"command"`
+	Minutes int    `json:"limit_minutes"`
+	// Problems also runs it when a file failed; Empty also when nothing moved.
+	Problems bool `json:"also_after_problems"`
+	Empty    bool `json:"also_when_nothing_moved"`
+}
+
+// defaultMinutes is the time limit of the command.
+const defaultMinutes, maxMinutes = 240, 2880
+
+// shellSigns mean something to a shell, which does not read the command.
+const shellSigns = ";&|<>()$`\\\"'*?[]{}~#\n\r"
+
+func (a AfterRun) check() error {
+	if !a.Enabled {
+		return nil
+	}
+	f := strings.Fields(a.Command)
+	switch {
+	case len(f) == 0:
+		return errors.New("the command after a run is switched on but empty; give one, ex. /usr/local/bin/mos-snapraid slow sync, or switch it off")
+	case strings.ContainsAny(a.Command, shellSigns):
+		return errors.New("the command after a run is started without a shell, so quotes, ;, |, >, $, * and the like would reach the program as they are; put such a line into a script and give the script's path, ex. /boot/optional/scripts/after-mover.sh")
+	case !filepath.IsAbs(f[0]):
+		return fmt.Errorf("the command after a run must start with the full path of a program, ex. /usr/local/bin/mos-snapraid, not %q: scheduled runs have a short search path", f[0])
+	case a.Minutes < 1 || a.Minutes > maxMinutes:
+		return fmt.Errorf("the time limit of the command after a run must be 1 to %d minutes, ex. %d", maxMinutes, defaultMinutes)
+	}
+	return nil
+}
+
 // Settings are the plugin's settings.json.
 type Settings struct {
 	Moves []Move `json:"moves"`
@@ -48,11 +84,12 @@ type Settings struct {
 	SkipParity bool     `json:"skip_during_parity_check"`
 	Notify     bool     `json:"notify_moved"`
 	Schedule   Schedule `json:"schedule"`
+	After      AfterRun `json:"after_run"`
 }
 
 // DefaultSettings move nothing: there is no move until the user adds one.
 func DefaultSettings() Settings {
-	return Settings{KeepFree: 5, SkipParity: true, Schedule: Schedule{Cron: "40 3 * * *"}}
+	return Settings{KeepFree: 5, SkipParity: true, Schedule: Schedule{Cron: "40 3 * * *"}, After: AfterRun{Minutes: defaultMinutes}}
 }
 
 // ReadSettings reads and checks the settings; a missing file means the defaults.
@@ -87,6 +124,9 @@ func overlap(poolA, a, poolB, b string) bool {
 func (s Settings) Check() error {
 	if s.KeepFree < 0 || s.KeepFree > 1<<20 {
 		return errors.New("keep free must be a number of GiB from 0 up, ex. 5: that much stays free on each target disk")
+	}
+	if err := s.After.check(); err != nil {
+		return err
 	}
 	for i, m := range s.Moves {
 		bad := func(format string, a ...any) error {

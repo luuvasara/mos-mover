@@ -30,6 +30,8 @@ type Summary struct {
 	Stopped    bool     `json:"stopped,omitempty"`
 	StopReason string   `json:"stop_reason,omitempty"`
 	TotalBytes int64    `json:"total_bytes"`
+	// After is the command that ran at the end of the run.
+	After *CommandResult `json:"after_run,omitempty"`
 }
 
 // Status is written while a run is going on.
@@ -61,7 +63,7 @@ func (r Runtime) Lock() (release func(), err error) {
 	}
 	if err != nil {
 		f.Close()
-		return nil, errors.New("another mover run is going on, and two at once could move the same file; wait for it to finish, or press Stop")
+		return nil, errors.New("another mover run, or its command after the run, is going on, and two at once could move the same file; wait for it to finish, or press Stop")
 	}
 	return func() { f.Close() }, nil
 }
@@ -300,6 +302,7 @@ func execute(ctx context.Context, o *Options, rt Runtime, command string, plan *
 	if s.Stopped = ctx.Err() != nil; s.Stopped {
 		s.StopReason = stopReason(ctx)
 	}
+	r.after(ctx)
 	r.status.Running = false
 	rt.write(r.status)
 	return s
@@ -399,6 +402,13 @@ func (r *run) record(it Item, err error) {
 	defer r.mu.Unlock()
 	s := &r.status.Summary
 	full := filepath.Join(it.From.Path, it.Rels[0])
+	note := func(notes *[]Note) {
+		reason := err.Error()
+		if !it.Dir {
+			reason = linked(it.Rels, reason)
+		}
+		*notes = append(*notes, Note{full, reason})
+	}
 	switch {
 	case err == nil:
 		s.Moved++
@@ -413,14 +423,14 @@ func (r *run) record(it Item, err error) {
 			}
 		}
 	case errors.Is(err, errOpen), errors.Is(err, errChanged):
-		s.Skipped = append(s.Skipped, Note{full, err.Error()})
+		note(&s.Skipped)
 	case errors.Is(err, errConflict):
-		s.Conflicts = append(s.Conflicts, Note{full, err.Error()})
+		note(&s.Conflicts)
 	case errors.Is(err, errNoSpace), errors.Is(err, syscall.ENOSPC):
-		s.NoSpace = append(s.NoSpace, Note{full, err.Error()})
+		note(&s.NoSpace)
 	case errors.Is(err, context.Canceled):
 	default:
-		s.Failed = append(s.Failed, Note{full, err.Error()})
+		note(&s.Failed)
 	}
 	r.rt.write(r.status)
 }

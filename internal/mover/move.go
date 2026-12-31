@@ -460,6 +460,11 @@ func (m *mover) release(ctx context.Context, p *pending, sources syncer) error {
 			err = os.Remove(names[i])
 		}
 		if err != nil {
+			// While every name from here on is there, the ones removed get
+			// their names again, and the move is undone as a whole.
+			if i > 0 && relink(names[i:], names[:i], idOf(p.fi)) {
+				return err
+			}
 			if i > 0 {
 				// Some names are gone already: the copy must stay.
 				p.started = false
@@ -472,6 +477,58 @@ func (m *mover) release(ctx context.Context, p *pending, sources syncer) error {
 		}
 	}
 	return nil
+}
+
+// relink gives the removed names of a file back to it, from one of the names
+// still there. It does nothing unless all of those are there and one is the
+// file; true means every removed name is back and on disk.
+func relink(there, removed []string, file fileID) bool {
+	keeper := ""
+	for _, n := range there {
+		fi, err := os.Lstat(n)
+		if err != nil {
+			return false
+		}
+		if idOf(fi) == file {
+			keeper = n
+		}
+	}
+	if keeper == "" {
+		return false
+	}
+	for _, n := range removed {
+		if err := os.Link(keeper, n); err != nil {
+			return false
+		}
+		if err := syncDir(filepath.Dir(n)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// restore does the same after an interruption: some names of the source are
+// gone, and the others are one file that still is what was copied.
+func restore(names []string, copyName string) bool {
+	var there, gone []string
+	var file fileID
+	for _, n := range names {
+		if n == "" {
+			return false // its folder is gone
+		}
+		fi, err := os.Lstat(n)
+		if errors.Is(err, fs.ErrNotExist) {
+			gone = append(gone, n)
+			continue
+		} else if err != nil || len(there) > 0 && idOf(fi) != file {
+			return false
+		}
+		if same, err := identical(n, copyName, nil); err != nil || !same {
+			return false
+		}
+		there, file = append(there, n), idOf(fi)
+	}
+	return len(gone) > 0 && relink(there, gone, file)
 }
 
 // move moves a batch of files and returns one error, or nil, for each. A source
@@ -763,10 +820,16 @@ func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, err e
 	}
 	// Since the crash a program may have opened a source again. While all
 	// names are still there the move is undone, unless the copy was changed.
-	undo := false
+	used := false
 	for _, s := range names {
-		undo = undo || s != "" && inUse(s, open)
+		used = used || s != "" && inUse(s, open)
 	}
+	// Some names are gone already and another is in use: it cannot be
+	// finished, so they come back and all stay together.
+	if used && restore(names, copyName) {
+		return nil, rollback(j, at, nil)
+	}
+	undo := used
 	for _, s := range names {
 		if s == "" {
 			undo = false
@@ -801,6 +864,11 @@ func recoverOne(j journal, open map[fileID]bool, at *pins) (kept []string, err e
 			same = false
 		}
 		if !same || open[held.id] || !held.intact(s) {
+			// The lease would keep the comparison out.
+			held.close()
+			if same && restore(names, copyName) {
+				return kept, rollback(j, at, nil)
+			}
 			kept = append(kept, j.Src[i])
 			continue
 		}

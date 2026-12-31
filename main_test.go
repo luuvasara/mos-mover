@@ -398,3 +398,47 @@ func TestScheduleRemovalIsTriedAgain(t *testing.T) {
 		t.Error("the second try did nothing")
 	}
 }
+
+// The command runs as root: only a settings file that root alone can write may
+// name it, and its failure is the run's failure.
+func TestCommandAfterRunIsGuarded(t *testing.T) {
+	for _, c := range []struct {
+		mode os.FileMode
+		end  string
+		ran  bool
+		want string
+	}{
+		{0o644, "exit 0", true, ""},
+		{0o664, "exit 0", os.Getegid() == 0, ""},
+		{0o666, "exit 0", false, "others than root"},
+		{0o644, "exit 4", true, "end code 4"},
+	} {
+		root := setup(t)
+		write(t, root+"/hook", "#!/bin/sh\ntouch "+root+"/ran\n"+c.end+"\n")
+		if err := os.Chmod(root+"/hook", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, settingsFile(), `{"moves":[{"from":"fast","to":"slow","folder":"media"}],"keep_free_gib":0,
+		 "after_run":{"enabled":true,"command":"`+root+`/hook"}}`)
+		if err := os.Chmod(settingsFile(), c.mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := do(t, "plan"); err != nil {
+			t.Fatal(err)
+		}
+		_, err := do(t, "run", "--notify")
+		if _, e := os.Stat(root + "/ran"); (e == nil) != c.ran {
+			t.Errorf("%v: ran %v, want %v", c.mode, e == nil, c.ran)
+		}
+		want := c.want
+		if !c.ran && want == "" {
+			want = "others than root"
+		}
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%v: %v, want %q", c.mode, err, want)
+		}
+		if want != "" && !strings.Contains(read(t, root+"/notes"), "command after the run") {
+			t.Errorf("no notification: %q", read(t, root+"/notes"))
+		}
+	}
+}

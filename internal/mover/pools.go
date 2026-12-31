@@ -1,12 +1,14 @@
 package mover
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +22,10 @@ type Pool struct {
 	Dirs []string `json:"-"`
 	// Parity: the pool has parity disks (SnapRAID or NonRAID).
 	Parity bool `json:"-"`
+	// Create is the create policy of a pool of several disks, and MinFree the
+	// free space below which mergerfs gives a disk no new file.
+	Create  string `json:"-"`
+	MinFree uint64 `json:"-"`
 }
 
 func (p Pool) union() bool { return p.Type == "mergerfs" || p.Type == "nonraid" }
@@ -34,6 +40,12 @@ func (o *Options) Pools() ([]Pool, error) {
 			Slot json.Number `json:"slot"`
 		} `json:"data_devices"`
 		Parity []json.RawMessage `json:"parity_devices"`
+		Config struct {
+			Policies struct {
+				Create string `json:"create"`
+			} `json:"policies"`
+			MinFree any `json:"minfreespace"`
+		} `json:"config"`
 	}
 	b, err := os.ReadFile(o.PoolsFile)
 	if err == nil {
@@ -50,6 +62,11 @@ func (o *Options) Pools() ([]Pool, error) {
 		}
 		p := Pool{Name: x.Name, Type: x.Type, Root: filepath.Join(o.Mnt, x.Name), Parity: len(x.Parity) > 0}
 		if p.union() {
+			// What MOS mounts a pool with when it names no policy.
+			p.Create = cmp.Or(x.Config.Policies.Create, "mspmfs")
+			if p.MinFree, err = sizeOf(x.Config.MinFree); err != nil {
+				return nil, fmt.Errorf("pool %s: %w, so nothing moves. Correct the minimum free space of the pool on the Pools page, ex. 20G", x.Name, err)
+			}
 			for _, d := range x.Data {
 				p.Dirs = append(p.Dirs, filepath.Join(o.Branches, x.Name, "disk"+d.Slot.String()))
 			}
@@ -70,6 +87,32 @@ func (o *Options) Pools() ([]Pool, error) {
 		}
 	}
 	return out, nil
+}
+
+// sizeOf reads a minfreespace as mergerfs takes it: bytes, or a number with
+// B, K, M, G or T.
+func sizeOf(v any) (uint64, error) {
+	s := ""
+	switch x := v.(type) {
+	case nil:
+		return 0, nil
+	case string:
+		s = strings.ToUpper(strings.TrimSpace(x))
+	case float64:
+		s = strconv.FormatFloat(x, 'f', -1, 64)
+	}
+	if s == "" {
+		return 0, nil
+	}
+	unit := uint64(1)
+	if i := strings.IndexByte("BKMGT", s[len(s)-1]); i >= 0 {
+		unit, s = 1<<(10*i), s[:len(s)-1]
+	}
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil || n > (1<<62)/unit {
+		return 0, fmt.Errorf("its minfreespace %v cannot be read", v)
+	}
+	return n * unit, nil
 }
 
 // missing names the first folder of the pool that should be a mount and is not.

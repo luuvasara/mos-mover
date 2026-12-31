@@ -133,7 +133,7 @@ func run(ctx context.Context, out io.Writer, notify bool) (err error) {
 	}
 	defer func() {
 		// Failed files are told below, with the counts.
-		if err != nil && !errors.Is(err, errFailed) {
+		if err != nil && !errors.Is(err, errFailed) && !errors.Is(err, errCommand) {
 			say("warning", err.Error())
 		}
 	}()
@@ -148,6 +148,9 @@ func run(ctx context.Context, out io.Writer, notify bool) (err error) {
 		return show(out, map[string]string{"skipped": skip})
 	}
 	o.Locked = func() { emptyLog(out) }
+	if o.Settings.After.Enabled {
+		o.NoCommand = trusted(settingsFile())
+	}
 	s, err := mover.Run(ctx, o, mover.Runtime(runtimeDir))
 	if err != nil {
 		return err
@@ -164,14 +167,39 @@ func run(ctx context.Context, out io.Writer, notify bool) (err error) {
 	case o.Settings.Notify && s.Moved > 0:
 		say("normal", fmt.Sprintf("%d files moved", s.Moved))
 	}
+	var after error
+	if a := s.After; a != nil && a.Error != "" {
+		after = fmt.Errorf("%w: %s (end code %d): %s", errCommand, a.Command, a.Code, a.Error)
+		say("warning", after.Error())
+	}
 	// Conflicts, open files and full targets are results; a failure is not.
 	if n := len(s.Failed); n > 0 {
 		return fmt.Errorf("%w: %d, listed with their reasons under \"failed\"", errFailed, n)
 	}
-	return nil
+	return after
 }
 
-var errFailed = errors.New("files failed to move")
+var (
+	errFailed  = errors.New("files failed to move")
+	errCommand = errors.New("the command after the run did not succeed")
+)
+
+// trusted says why the command in the settings file must not be run. It runs as
+// root, so only root may have been able to write it. MOS lets only its
+// administrators save a plugin's settings; this guards the file itself.
+func trusted(file string) error {
+	fi, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	st := fi.Sys().(*syscall.Stat_t)
+	mode := fi.Mode().Perm()
+	// Root's group may write: MOS keeps the mode of the file as it came.
+	if int(st.Uid) != os.Geteuid() || mode&0o002 != 0 || mode&0o020 != 0 && st.Gid != 0 {
+		return fmt.Errorf("%s belongs to user %d, group %d with mode %04o, so others than root may have written it and the command in it was not run; give it to root alone, ex. chown root:root and chmod 644", file, st.Uid, st.Gid, mode)
+	}
+	return nil
+}
 
 // emptyLog starts the log anew for the run that holds the lock. Whoever writes
 // there appends, so a run that only finds another one empties nothing.

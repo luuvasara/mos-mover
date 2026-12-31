@@ -18,6 +18,10 @@ To build the package yourself: `./build.sh` (needs git and Docker) writes `dist/
 
 Each move can keep newer files, start only above a fill level, stop at a lower one (oldest files go first) and leave out paths. The page explains each field and its default.
 
+Where the target pool has several disks, a file goes to the disk the pool's create policy would choose: with the `ep...` and `msp...` policies to a disk that already has its folder, otherwise by the policy's rule (`ff` the first, `lfs` the least free, `lus` the least used, the others the most free; `pfrd` and `rand` are chance in mergerfs, the mover takes the most free). A disk with less free than the pool's minimum free space gets nothing.
+
+"After a run" can start one command when a run moved files, ex. `/usr/local/bin/mos-snapraid slow sync` for a SnapRAID sync of the pool `slow`. It runs as root, is started without a shell (no quotes, pipes or `;`: use a script), has a time limit, and by default does not run after a run with failed files or one that moved nothing; a stopped run never starts it. `mos-snapraid` only starts the sync and returns at once, so its end code says that it started.
+
 A program that should find a file before and after the move needs one path for both places, ex. a MOS virtual pool over `/mnt/fast/media` and `/mnt/slow/media`. The move itself still names the two real pools.
 
 To run a script of your own before a move, ex. one that stops the program writing to the folder, leave "Run on a schedule" off and add a job on MOS's cron page that runs your script and then `/usr/bin/plugins/mos-mover run --notify`; [mos-userscripts](https://github.com/luuvasara/mos-userscripts) brings scripts over from Unraid's User Scripts.
@@ -31,6 +35,7 @@ From a terminal: `mos-mover plan`, `run`, `start`, `stop`, `status`, `pools`.
 - A file that is already on the target is never overwritten, identical or not: both stay and are listed.
 - A file that a program has open is skipped. A file opened or changed while it is being moved stays, and its copy is removed. A copy that somebody wrote to under its new name is kept, so both stay.
 - After a power cut or a killed run, the next run first finishes or undoes what was started. A half-made copy never has the file's name.
+- A file with several names (hard links) moves only as a whole: all names to one disk, copied once. If one name is outside the folder, excluded, in use, present on the target, or there is no room, all of them stay and the report names them.
 - Kept: owner, group, mode, access and modification time, extended attributes including ACLs, hard links inside the folder, sparse files, symbolic links, empty folders.
 - Skipped, with the reason shown: files that gained a name or grew since the run looked at them, files with a hard link outside the folder, sockets and device files, other file systems mounted inside the folder.
 - Work files of another mover of the same kind (names like `.array-mover` and `.array-mv~...`) are left where they are: that mover looks for them there.
@@ -41,6 +46,7 @@ From a terminal: `mos-mover plan`, `run`, `start`, `stop`, `status`, `pools`.
 
 ## Limits
 
+- If the power fails while the names of a hard-linked file are being removed, and one of those left is written to before the next run, the written one stays on the source pool and the others are on the target.
 - A change made to a source in the instant between the last check and its removal is lost. A second hard link made to a file during a run can become a separate file.
 - On a file system without file leases, a program that opens a file while it is being moved is not noticed.
 - A program that writes to a file without keeping it open, such as an NFS client, may not be seen as using it. Set "Leave files changed in the last (hours)" for such a folder.
@@ -58,6 +64,8 @@ Removing the plugin in MOS removes its settings and its cron job, and asks a run
 
 ## Tested
 
-On MOS 0.6.4 (amd64) in a virtual machine, from a single-disk pool to a mergerfs pool of one disk: install of the package, plan and run through the calls the page makes, a scheduled run, a killed run, Stop, an unmounted target pool, a restart and uninstall. Not yet tried: arm64, ZFS and NonRAID pools, mergerfs pools of several disks, the buttons of the page in a browser.
+`./test-pool.sh` runs the program in a container against mergerfs 2.42.0 (MOS's package) with three disks in memory: the disk chosen compared with mergerfs's own choice, hard links, killed runs and the command after a run.
+
+On MOS 0.6.4 (amd64) in a virtual machine, from a single-disk pool to a mergerfs pool of one disk (version 0.1.0): install of the package, plan and run through the calls the page makes, a scheduled run, a killed run, Stop, an unmounted target pool, a restart and uninstall. Not yet tried: arm64, ZFS and NonRAID pools, mergerfs pools of several disks on a running MOS (only in the container above), the command after a run on a running MOS, the buttons of the page in a browser.
 
 GPL-2.0, see `LICENSE`.

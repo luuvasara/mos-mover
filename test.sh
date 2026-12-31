@@ -9,7 +9,7 @@ cmd="docker run --rm -i --memory=1500m --memory-swap=1500m $image sh -euc 'mkdir
 	gofmt -d . || :; unformatted=\$(gofmt -l .)
 	go vet ./...
 	GOARCH=arm64 go vet ./...
-	shellcheck -S warning functions build.sh test.sh
+	shellcheck -S warning functions build.sh test.sh test-pool.sh test/pool.sh
 	for f in settings.json maintainer.json plugins/*.json; do jq -e . \$f >/dev/null; done
 	MOS_MOVER_OWN_CRONTAB=1 go test -p 2 -count=1 -v ./...
 	test -z \"\$unformatted\" || { echo not gofmt-ed: \$unformatted; exit 1; }'"
@@ -17,7 +17,7 @@ on() { # a command, here or on the build host
 	if [ -n "${BUILD_HOST:-}" ]; then ssh "$BUILD_HOST" "${BUILD_WRAP:-} $1"; else sh -c "${BUILD_WRAP:-} $1"; fi
 }
 
-tar -c go.mod main.go main_test.go internal functions settings.json maintainer.json plugins build.sh test.sh |
+tar -c go.mod main.go main_test.go internal functions settings.json maintainer.json plugins build.sh test.sh test-pool.sh test/pool.sh |
 	on "$cmd"
 
 # The page's own logic.

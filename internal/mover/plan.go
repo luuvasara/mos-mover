@@ -63,6 +63,8 @@ type Options struct {
 	Mnt       string // /mnt
 	Branches  string // /var/mergerfs
 	Locked    func() // a run calls it once it holds the lock; may be nil
+	// NoCommand is why the command after a run must not be started.
+	NoCommand error
 }
 
 func (o *Options) defaults() {
@@ -87,6 +89,8 @@ type planner struct {
 	stores map[string]*Store
 	open   map[fileID]bool
 	freed  map[string]uint64 // bytes already planned to leave each pool
+	// planned are the folders the items so far will make on the targets.
+	planned map[string]bool
 }
 
 // pool checks that a pool is really there and can be written.
@@ -220,16 +224,6 @@ func excluded(patterns []string, rel string) bool {
 	return false
 }
 
-func mostFree(targets []*Store, need uint64) *Store {
-	var best *Store
-	for _, t := range targets {
-		if t.free >= need && (best == nil || t.free > best.free) {
-			best = t
-		}
-	}
-	return best
-}
-
 // move adds what one line of the settings would move.
 func (p *planner) move(m Move) error {
 	src, from, err := p.pool(m.From)
@@ -299,7 +293,7 @@ func (p *planner) move(m Move) error {
 next:
 	for _, f := range list {
 		full := filepath.Join(f.from.Path, f.rels[0])
-		note := func(notes *[]Note, reason string) { *notes = append(*notes, Note{full, reason}) }
+		note := func(notes *[]Note, reason string) { *notes = append(*notes, Note{full, linked(f.rels, reason)}) }
 		it := Item{From: f.from, Rels: f.rels, Dir: f.info.IsDir(), floor: floor, top: m.Folder}
 		if !it.Dir {
 			mode := f.info.Mode()
@@ -312,7 +306,7 @@ next:
 				note(&p.plan.Skipped, "a socket, pipe or device, which is not copied")
 				continue
 			case uint64(len(f.rels)) < uint64(st.Nlink):
-				note(&p.plan.Skipped, "has a hard link outside this folder, which a move would break; move a folder that holds all its names")
+				note(&p.plan.Skipped, fmt.Sprintf("has a hard link outside this folder, which a move would break: %d of its %d names are below %s. Move a folder that holds all of them", len(f.rels), st.Nlink, m.Folder))
 				continue
 			case p.open[idOf(f.info)]:
 				note(&p.plan.Skipped, "in use by a program; it moves at a later run")
@@ -358,10 +352,18 @@ next:
 				continue
 			}
 		}
-		it.To = mostFree(to, uint64(it.Size)+floor)
+		it.To = p.choose(dst, to, filepath.Dir(f.rels[0]), uint64(it.Size), floor)
 		if it.To == nil {
-			note(&p.plan.NoSpace, fmt.Sprintf("no disk of %s has room for it and the %d GiB that are kept free", m.To, p.o.Settings.KeepFree))
+			note(&p.plan.NoSpace, noRoom(dst, p.o.Settings.KeepFree))
 			continue
+		}
+		for _, rel := range f.rels {
+			if !it.Dir {
+				rel = filepath.Dir(rel)
+			}
+			for ; rel != "."; rel = filepath.Dir(rel) {
+				p.planned[filepath.Join(it.To.Path, rel)] = true
+			}
 		}
 		it.To.free -= uint64(it.Size)
 		left -= min(uint64(it.Size), left)
@@ -387,7 +389,7 @@ func MovePlan(o Options) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &planner{o: &o, plan: &Plan{}, pools: pools, mounts: mounts, stores: map[string]*Store{}, open: openFiles(o.Proc, o.Sys), freed: map[string]uint64{}}
+	p := &planner{o: &o, plan: &Plan{}, pools: pools, mounts: mounts, stores: map[string]*Store{}, open: openFiles(o.Proc, o.Sys), freed: map[string]uint64{}, planned: map[string]bool{}}
 	if len(o.Settings.Moves) == 0 {
 		p.plan.Warnings = append(p.plan.Warnings, "No move is set up, so nothing moves. Add one on the Mover page, ex. folder media from pool fast to pool slow")
 	}

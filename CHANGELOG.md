@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.1231.3
+
+- On a pool of several disks each file now goes to the disk that the pool's create policy would choose, ex. with `mspmfs` (MOS's default) to a disk that already has its folder, and no longer simply to the disk with most free space. The pool's minimum free space counts too.
+- A command can be run after a run, ex. a SnapRAID sync. Off by default, with a time limit, started without a shell; its end code and last lines are on the page.
+- A file with several names (hard links) is no longer left split over two disks when a program opens or replaces one of them while the names are being removed, or has it open at the run after a power cut: the removed names come back and all stay.
+- Where such a file stays, the report names all its names.
+- The settings are laid out one a line, name left and field right.
+
 ## 2026.1231.2
 
 - Words in tinted boxes are written in the text colour, so that they can be read in the light theme too (orange on light orange was 2.1:1). The tint and the icon keep the colour.
