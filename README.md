@@ -6,14 +6,14 @@ A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
-  <img src="images/screenshot-1.png" alt="Mover page with a plan: the files that would move and where to, one conflict and two files that stay, with the reason">
+  <img src="images/screenshot-1.png" alt="Mover page with a plan: the files that would move and where to, one conflict and a file that stays, with the reason">
 </picture>
 
 *The plan shows what would move, and why something stays, before anything moves.*
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-2-dark.png">
-  <img src="images/screenshot-2.png" alt="Settings of one move: from pool, to pool, folder, age, start and stop fill levels and patterns never moved">
+  <img src="images/screenshot-2.png" alt="Settings of one move: from pool, to pool, folder, age and the fill level that starts it">
 </picture>
 
 *A move is one folder from one pool to another, with limits for age and fill level.*
