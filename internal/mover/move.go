@@ -11,8 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
+	"unicode/utf8"
 )
 
 var (
@@ -29,10 +31,57 @@ const tmpPrefix = ".mos-mv~"
 // It is enough, because the temporary name stays until the source is gone: a
 // final name that is the same file as the temporary one is ours.
 type journal struct {
-	Tmp  string   `json:"tmp"`
-	Src  []string `json:"src"` // all names of one file
-	Dst  []string `json:"dst"`
-	Dirs []string `json:"dirs"` // temporary folders that may be left over
+	Tmp  string
+	Src  []string // all names of one file
+	Dst  []string
+	Dirs []string // temporary folders that may be left over
+	// lossy: a record of an earlier version that may have lost bytes of a name.
+	lossy bool
+}
+
+// record is a journal as it lies on disk. A file name is any string of bytes,
+// and a JSON string cannot hold all of them, so the names are stored as bytes.
+// Earlier versions stored strings under the old keys; those are still read.
+type record struct {
+	Tmp     []byte   `json:"tmp64,omitempty"`
+	Src     [][]byte `json:"src64,omitempty"`
+	Dst     [][]byte `json:"dst64,omitempty"`
+	Dirs    [][]byte `json:"dirs64,omitempty"`
+	OldTmp  string   `json:"tmp,omitempty"`
+	OldSrc  []string `json:"src,omitempty"`
+	OldDst  []string `json:"dst,omitempty"`
+	OldDirs []string `json:"dirs,omitempty"`
+}
+
+func (j journal) MarshalJSON() ([]byte, error) {
+	raw := func(names []string) (b [][]byte) {
+		for _, n := range names {
+			b = append(b, []byte(n))
+		}
+		return b
+	}
+	return json.Marshal(record{Tmp: []byte(j.Tmp), Src: raw(j.Src), Dst: raw(j.Dst), Dirs: raw(j.Dirs)})
+}
+
+func (j *journal) UnmarshalJSON(b []byte) error {
+	var r record
+	if err := json.Unmarshal(b, &r); err != nil {
+		return err
+	}
+	if r.OldTmp != "" {
+		*j = journal{Tmp: r.OldTmp, Src: r.OldSrc, Dst: r.OldDst, Dirs: r.OldDirs}
+		// Every byte that was not UTF-8 became this character.
+		j.lossy = strings.ContainsRune(strings.Join(append([]string{j.Tmp}, j.Src...), ""), utf8.RuneError)
+		return nil
+	}
+	names := func(raw [][]byte) (n []string) {
+		for _, b := range raw {
+			n = append(n, string(b))
+		}
+		return n
+	}
+	*j = journal{Tmp: string(r.Tmp), Src: names(r.Src), Dst: names(r.Dst), Dirs: names(r.Dirs)}
+	return nil
 }
 
 // journalFile is one worker's journal. It stays open for the run, so that a
@@ -244,6 +293,13 @@ func (m *mover) prepare(j job, slot, n int, at *pins) (p *pending) {
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
+		}
+		// A file that is there already is not ours: a record that named it
+		// would have it removed with the rest of an unfinished move.
+		if _, err := at.lstat(tmp); err == nil {
+			return fmt.Errorf("%s is there already, under the name this run gives the copy, probably left by an interrupted run. Nothing was deleted and the file stays where it is. Look at that file, move it away or remove it, then run again", tmp)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
 		}
 		for _, r := range j.rels {
 			p.rec.Dirs = append(p.rec.Dirs, m.dirs.temporary(j.from, j.to, filepath.Dir(r), slot)...)

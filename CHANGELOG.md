@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A run that was killed or lost power while it moved a file whose name is not UTF-8 could not be finished or undone, although the report said it was: a half copy stayed on the target. Names are now recorded byte for byte. A record left by an earlier version with such a name stops the run, which says where to look.
+- A file that already had the temporary name a run was about to use was removed. Now it stays, the file to be moved stays too, and the report says so.
+
 ## 2027.102.2
 
 - The page showed too low numbers for a run that had ended the moment the page asked for it. It reads the result again once the run is over.

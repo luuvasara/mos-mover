@@ -189,6 +189,16 @@ func trusted(at *pins, file string, roots []string) ([]journal, error) {
 		if odd {
 			return nil, fmt.Errorf("%s names temporary files the mover does not make (%s), so nothing in it was done; look at it, then remove it and run again", file, j.Tmp)
 		}
+		// A name of an earlier version's record is used only when it is there
+		// as written.
+		for _, s := range j.Src {
+			if !j.lossy {
+				break
+			}
+			if _, err := at.lstat(s); err != nil {
+				return nil, fmt.Errorf("%s was written by an earlier version, which could not record a file name that is not UTF-8 (%s), so the interrupted move can be neither finished nor undone, and nothing was changed. Look in %s for files whose names start with %s: remove one only after you have seen that the file is complete under its own name on the source or the target pool. Then remove %s and run again", file, s, filepath.Dir(j.Tmp), tmpPrefix, file)
+			}
+		}
 	}
 	return records, nil
 }
