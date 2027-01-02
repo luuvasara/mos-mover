@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027.102.2
+
+- The page showed too low numbers for a run that had ended the moment the page asked for it. It reads the result again once the run is over.
+
 ## 2027.102.1
 
 - Before a source is removed, the whole file is read from its first byte to its last and compared with the whole copy. Until now only the parts that the file system reported as holding data were compared: a part it wrongly reported as empty was neither copied nor noticed. Copies of sparse files stay sparse. A run of files with large empty parts takes longer.

@@ -85,6 +85,22 @@ func (r Runtime) write(s Status) {
 // Status reads the last run. Running is checked against the lock, so a run that
 // was killed does not look alive.
 func (r Runtime) Status() (Status, error) {
+	s, err := r.read()
+	if err != nil || !s.Running {
+		return s, err
+	}
+	release, err := r.Lock()
+	if err != nil {
+		return s, nil // it runs
+	}
+	defer release()
+	// It may have ended after the first look: what it wrote last counts.
+	s, err = r.read()
+	s.Running = false
+	return s, err
+}
+
+func (r Runtime) read() (Status, error) {
 	var s Status
 	b, err := os.ReadFile(r.statusFile())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -94,12 +110,6 @@ func (r Runtime) Status() (Status, error) {
 	}
 	if err := json.Unmarshal(b, &s); err != nil {
 		return s, err
-	}
-	if s.Running {
-		if release, err := r.Lock(); err == nil {
-			release()
-			s.Running = false
-		}
 	}
 	return s, nil
 }
