@@ -4,6 +4,10 @@
 
 A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for servers and homelabs. It is a mover for a NAS (network-attached storage): it moves folders from one storage pool to another, ex. from a fast SSD cache pool to a slower pool of hard disks, by schedule or by hand.
 
+## Why this plugin
+
+MOS 0.6.4 has no mover between pools. With a fast SSD pool beside large hard disks, new files land on the SSD and stay there until it is full or you move them by hand. This plugin was made so that the SSD takes the new files and the hard disks keep the old ones, without you doing it.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
   <img src="images/screenshot-1.png" alt="Mover page with a plan: the files that would move and where to, one conflict and a file that stays, with the reason">
