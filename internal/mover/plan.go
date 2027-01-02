@@ -93,6 +93,7 @@ type planner struct {
 	freed  map[string]uint64 // bytes already planned to leave each pool
 	// planned are the folders the items so far will make on the targets.
 	planned map[string]bool
+	taken   map[string]bool // names of planned items; true is a folder
 }
 
 // pool checks that a pool is really there and can be written.
@@ -331,6 +332,10 @@ next:
 				}
 			}
 		}
+		if p.clash(to, f.rels, it.Dir) {
+			note(&p.plan.Conflicts, "an earlier move of this run puts the same name on "+m.To+", and only one of the two would show there, so this one stays; keep the one you want and remove the other")
+			continue
+		}
 		for _, rel := range f.rels {
 			if excluded(m.Exclude, rel) {
 				note(&p.plan.Skipped, "excluded by a pattern of this move")
@@ -368,6 +373,7 @@ next:
 				p.planned[filepath.Join(it.To.Path, rel)] = true
 			}
 		}
+		p.take(it.To.Path, f.rels, it.Dir)
 		it.To.free -= uint64(it.Size)
 		left -= min(uint64(it.Size), left)
 		p.freed[m.From] += uint64(it.Size)
@@ -376,6 +382,35 @@ next:
 		p.plan.Bytes += it.Size
 	}
 	return nil
+}
+
+// clash says whether an earlier item of this run takes one of these names on one
+// of these disks: as a file, or, for a file, as a folder, or by making a file of
+// one of its folders.
+func (p *planner) clash(disks []*Store, rels []string, dir bool) bool {
+	for _, t := range disks {
+		for _, rel := range rels {
+			if isDir, ok := p.taken[filepath.Join(t.Path, rel)]; ok && !(dir && isDir) {
+				return true
+			}
+			for up := filepath.Dir(rel); up != "."; up = filepath.Dir(up) {
+				if isDir, ok := p.taken[filepath.Join(t.Path, up)]; ok && !isDir {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// take notes the names an item of the plan will have on its disk.
+func (p *planner) take(disk string, rels []string, dir bool) {
+	for _, rel := range rels {
+		p.taken[filepath.Join(disk, rel)] = dir
+		for up := filepath.Dir(rel); up != "."; up = filepath.Dir(up) {
+			p.taken[filepath.Join(disk, up)] = true
+		}
+	}
 }
 
 // MovePlan lists what a run would move now. It changes nothing.
@@ -392,7 +427,7 @@ func MovePlan(o Options) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &planner{o: &o, plan: &Plan{}, pools: pools, mounts: mounts, stores: map[string]*Store{}, open: openFiles(o.Proc, o.Sys), freed: map[string]uint64{}, planned: map[string]bool{}}
+	p := &planner{o: &o, plan: &Plan{}, pools: pools, mounts: mounts, stores: map[string]*Store{}, open: openFiles(o.Proc, o.Sys), freed: map[string]uint64{}, planned: map[string]bool{}, taken: map[string]bool{}}
 	if len(o.Settings.Moves) == 0 {
 		p.plan.Warnings = append(p.plan.Warnings, "No move is set up, so nothing moves. Add one on the Mover page, ex. folder media from pool fast to pool slow")
 	}

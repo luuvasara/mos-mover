@@ -1,6 +1,7 @@
 package mover
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -28,17 +29,21 @@ func fadvise(f *os.File, advice int) {
 	_, _, _ = syscall.Syscall6(syscall.SYS_FADVISE64, f.Fd(), 0, 0, uintptr(advice), 0, 0)
 }
 
+// seek asks the file system where data and holes are. Tests make it answer
+// wrongly.
+var seek = (*os.File).Seek
+
 // segments calls fn for every stretch of src that holds data; holes are
 // skipped, so sparse files stay sparse.
 func segments(src *os.File, size int64, fn func(off, n int64) error) error {
 	for off := int64(0); off < size; {
-		data, err := src.Seek(off, seekData)
+		data, err := seek(src, off, seekData)
 		if errors.Is(err, syscall.ENXIO) {
 			return nil // only a hole is left
 		} else if err != nil {
 			data = off // no hole support: everything is data
 		}
-		end, err := src.Seek(data, seekHole)
+		end, err := seek(src, data, seekHole)
 		if err != nil || end > size {
 			end = size
 		}
@@ -89,27 +94,48 @@ func copyData(dst, src *os.File, size int64, between func() error) error {
 	return dst.Truncate(size)
 }
 
-// sum hashes the data segments of f with their positions. layout gives the
-// segments, so both sides are read at the same places.
-func sum(f, layout *os.File, size int64, between func() error) ([32]byte, error) {
-	h := sha256.New()
-	buf := make([]byte, 1<<20)
-	err := segments(layout, size, func(off, n int64) error {
-		fmt.Fprintf(h, "%d %d\n", off, n)
-		for n > 0 {
-			if err := between(); err != nil {
-				return err
-			}
-			r, err := f.ReadAt(buf[:min(n, int64(len(buf)))], off)
-			h.Write(buf[:r])
-			off, n = off+int64(r), n-int64(r)
-			if err != nil && !(errors.Is(err, io.EOF) && n == 0) {
-				return err
-			}
+// differs reads the source from its first byte to its last with plain reads and
+// compares it with the copy. It does not ask where the holes are: a stretch the
+// file system wrongly called a hole was not copied, and shows here. Real holes
+// read as zeros on both sides. It returns the first position that differs, or
+// -1. What was read of a large file is given up at once, as the zeros of holes
+// would otherwise fill memory.
+func differs(src, dst *os.File, size int64, between func() error) (int64, error) {
+	fadvise(src, fadvSequential)
+	fadvise(dst, fadvSequential)
+	a, b := make([]byte, 1<<20), make([]byte, 1<<20)
+	for off := int64(0); off < size; {
+		if err := between(); err != nil {
+			return 0, err
 		}
-		return nil
-	})
-	return [32]byte(h.Sum(nil)), err
+		n := min(size-off, int64(len(a)))
+		if r, err := src.ReadAt(a[:n], off); int64(r) < n {
+			if errors.Is(err, io.EOF) {
+				return 0, fmt.Errorf("%s: %w", src.Name(), errChanged)
+			}
+			return 0, err
+		}
+		if r, err := dst.ReadAt(b[:n], off); int64(r) < n && !errors.Is(err, io.EOF) {
+			return 0, err
+		} else if int64(r) < n || !bytes.Equal(a[:n], b[:n]) {
+			i := int64(0)
+			for i < int64(r) && a[i] == b[i] {
+				i++
+			}
+			return off + i, nil
+		}
+		if size >= chunk {
+			drop(src, off, n)
+			drop(dst, off, n)
+		}
+		off += n
+	}
+	return -1, nil
+}
+
+// drop gives up the memory that holds a stretch of f.
+func drop(f *os.File, off, n int64) {
+	_, _, _ = syscall.Syscall6(syscall.SYS_FADVISE64, f.Fd(), uintptr(off), uintptr(n), fadvDontNeed, 0, 0)
 }
 
 // sumAll hashes the whole content.

@@ -264,7 +264,7 @@ type run struct {
 // a stop request does.
 func execute(ctx context.Context, o *Options, rt Runtime, command string, plan *Plan, step func(string) error) *Summary {
 	r := &run{o: o, rt: rt, sources: map[string]string{},
-		m: &mover{host: o.Host, open: openFiles(o.Proc, o.Sys), checksum: true, step: step}}
+		m: &mover{host: o.Host, open: openFiles(o.Proc, o.Sys), step: step}}
 	start := time.Now()
 	r.status = Status{Running: true, PID: os.Getpid(), Command: command, Started: start, Summary: Summary{
 		Planned: len(plan.Items), TotalBytes: plan.Bytes, Skipped: plan.Skipped, Conflicts: plan.Conflicts,

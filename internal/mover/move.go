@@ -163,10 +163,9 @@ type job struct {
 
 // mover carries what all moves of a run share.
 type mover struct {
-	host     Host
-	open     map[fileID]bool
-	checksum bool
-	dirs     dirMaker
+	host Host
+	open map[fileID]bool
+	dirs dirMaker
 	// step is called before each step that matters after a power cut. Tests
 	// use it to stop dead; a real run has none.
 	step func(string) error
@@ -667,26 +666,20 @@ func (m *mover) copyFile(at *pins, tmp, src string, in *os.File, fi fs.FileInfo,
 	} else if st.Size() != fi.Size() {
 		return fmt.Errorf("%s: the copy has %d bytes instead of %d", tmp, st.Size(), fi.Size())
 	}
-	if m.checksum {
-		if err := m.at("verify"); err != nil {
-			return err
-		}
-		// Read the copy from the disk again, not from memory.
-		if err := out.Sync(); err != nil {
-			return err
-		}
-		fadvise(out, fadvDontNeed)
-		a, err := sum(in, in, fi.Size(), wanted)
-		if err != nil {
-			return err
-		}
-		b, err := sum(out, in, fi.Size(), wanted)
-		if err != nil {
-			return err
-		}
-		if a != b {
-			return fmt.Errorf("%s: the copy differs from the source", tmp)
-		}
+	if err := m.at("verify"); err != nil {
+		return err
+	}
+	// Read the copy from the disk again, not from memory.
+	if err := out.Sync(); err != nil {
+		return err
+	}
+	fadvise(out, fadvDontNeed)
+	pos, err := differs(in, out, fi.Size(), wanted)
+	if err != nil {
+		return err
+	}
+	if pos >= 0 {
+		return fmt.Errorf("%s: the copy differs from the source at byte %d, so the source stays. A disk, cable or memory wrote wrong data, or the file system said a part of the file was empty when it was not", tmp, pos)
 	}
 	// Do not let a large run fill memory: this also starts the writing. Small
 	// files are left to the sync of the whole batch, which writes them

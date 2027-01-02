@@ -49,8 +49,8 @@ From a terminal: `mos-mover plan`, `run`, `start`, `stop`, `status`, `pools`.
 
 ## What it does to your files
 
-- A source is removed only after its copy is on disk, was read back, has the same checksum and has its name.
-- A file that is already on the target is never overwritten, identical or not: both stay and are listed.
+- A source is removed only after its copy is on disk, was read back, equals the whole source byte for byte (empty parts of sparse files included) and has its name.
+- A file that is already on the target is never overwritten, identical or not: both stay and are listed. The same goes for a name that an earlier move of the same run takes to that pool.
 - A file that a program has open is skipped. A file opened or changed while it is being moved stays, and its copy is removed. A copy that somebody wrote to under its new name is kept, so both stay.
 - After a power cut or a killed run, the next run first finishes or undoes what was started. A half-made copy never has the file's name.
 - A file with several names (hard links) moves only as a whole: all names to one disk, copied once. If one name is outside the folder, excluded, in use, present on the target, or there is no room, all of them stay and the report lists the names in the folder (five at most, then how many more).

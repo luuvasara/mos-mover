@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027.102.1
+
+- Before a source is removed, the whole file is read from its first byte to its last and compared with the whole copy. Until now only the parts that the file system reported as holding data were compared: a part it wrongly reported as empty was neither copied nor noticed. Copies of sparse files stay sparse. A run of files with large empty parts takes longer.
+- Two moves that would put the same name on one pool are no longer both carried out, as the pool would show only one of the two files: the second stays and is listed with the conflicts.
+
 ## 2027.101.1
 
 - Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.
